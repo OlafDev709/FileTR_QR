@@ -1,0 +1,59 @@
+name: CI
+on:
+  push:
+    tags: [ 'v*' ]
+    branches: [ main ]
+  pull_request:
+permissions:
+  contents: write
+env:
+  GOLANG_VERSION: 1.21.x
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GOLANG_VERSION }}
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v6
+        with:
+          version: v1.60
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GOLANG_VERSION }}
+      - name: Install dependencies
+        run: go get .
+      - name: Build
+        run: go build -v ./...
+      - name: Test with the Go CLI
+        run: go test ./...
+  release:
+    runs-on: ubuntu-24.04
+    needs: [ lint, test ]
+    if: startsWith(github.event.ref, 'refs/tags/')
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Unshallow
+      run: git fetch --prune --unshallow
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: ${{ env.GOLANG_VERSION }}
+
+    - name: Run GoReleaser
+      uses: goreleaser/goreleaser-action@v6
+      with:
+        args: release --clean
+        version: '~> v2'
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
